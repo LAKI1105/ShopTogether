@@ -42,8 +42,14 @@ namespace ShopTogether {
             adding = true;   // never re-enter from the log callback
             try {
                 text = Compact(Clean(text));
+                var session = Connection.Current;
+                string role = session == null ? "none" : session.IsHost ? "host" : session.IsClient ? "friend" : "none";
+                string context = "event v=" + Connection.BuildVersion + " build=" + BuildIdentity.Code +
+                    " game=" + Application.version + " role=" + role + " mods=" + ModCount();
                 var list = Lines();
-                list.Remove(text); list.Add(text);    // the same problem again moves to the end, once
+                // Keep the version/role when the error occurred, not when it is eventually copied.
+                list.RemoveAll(line => line.StartsWith(context + " utc=", StringComparison.Ordinal) && line.EndsWith("\t" + text, StringComparison.Ordinal));
+                list.Add(context + " utc=" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssZ", System.Globalization.CultureInfo.InvariantCulture) + "\t" + text);
                 while (list.Count > MaxLines) list.RemoveAt(0);
                 Save();
             } catch { } finally { adding = false; }
@@ -97,15 +103,15 @@ namespace ShopTogether {
         }
 
         static string Text() {
-            var s = Connection.Current;
-            string role = s == null ? "none" : s.IsHost ? "host" : s.IsClient ? "friend" : "none";
             var head = new StringBuilder();
-            head.Append("[ShopTogether ").Append(Connection.BuildVersion).Append(" report] game ").Append(Application.version)
-                .Append(" | ").Append(role).Append(" | mods ").Append(ModCount()).Append('\n');
+            head.Append("[ShopTogether report; exported with ").Append(Connection.BuildVersion).Append("]\n");
             // Newest first, as many as fit in one Workshop comment.
             var list = Lines(); var body = new StringBuilder();
             for (int i = list.Count - 1; i >= 0; i--) {
-                string line = "- " + Clean(list[i]) + "\n";
+                int separator = list[i].IndexOf('\t');
+                bool stamped = separator > 0 && list[i].StartsWith("event v=", StringComparison.Ordinal);
+                string line = stamped ? "- [" + list[i].Substring(0, separator) + "] " + Clean(list[i].Substring(separator + 1)) + "\n"
+                    : "- [historical; version/time unknown] " + Clean(list[i]) + "\n";
                 if (head.Length + body.Length + line.Length > MaxComment) { if (body.Length == 0) body.Append(line.Substring(0, Math.Max(0, MaxComment - head.Length))); break; }
                 body.Append(line);
             }

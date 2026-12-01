@@ -41,7 +41,10 @@ namespace ShopTogether {
         internal static SteamChannel Connect(ulong host) {
             if (!Available) throw new InvalidOperationException("~SMC187~");
             if (!ValidPerson(host) || host == LocalId) throw new InvalidOperationException("~SMC139~");
-            Hook(); expectedHost = host;
+            Hook();
+            SteamChannel previous;
+            if (open.TryGetValue(host, out previous)) previous.Dispose();
+            expectedHost = host;
             var channel = new SteamChannel(host);
             open[host] = channel;
             return channel;
@@ -92,8 +95,12 @@ namespace ShopTogether {
 
         internal static void Close(SteamChannel channel) {
             SteamChannel current;
-            if (open.TryGetValue(channel.Remote, out current) && current == channel) open.Remove(channel.Remote);
-            try { SteamNetworking.CloseP2PSessionWithUser(new CSteamID(channel.Remote)); } catch { }
+            // A stale owner must not close a replacement connection to the same account.
+            if (!open.TryGetValue(channel.Remote, out current) || current != channel) return;
+            open.Remove(channel.Remote);
+            if (expectedHost == channel.Remote) expectedHost = 0;
+            // Other mods can use their own Steam channel with this same person.
+            try { SteamNetworking.CloseP2PChannelWithUser(new CSteamID(channel.Remote), Channel); } catch { }
         }
 
         internal static void CloseAll() {

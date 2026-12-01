@@ -105,7 +105,7 @@ try{
         if(Test-Path -LiteralPath $profileSave){
             $settings=Get-Content -LiteralPath $profileSave -Raw | ConvertFrom-Json -AsHashtable
             if($settings.ContainsKey('modOrder') -and $settings.modOrder.ContainsKey('value')){
-                if($Suite -contains 'release1351' -or $Suite -contains 'release1349' -or $Suite -contains 'hostdrag1345' -or $Suite -contains 'outing1344' -or $Suite -contains 'reported1344' -or $Suite -contains 'perf1340' -or $Suite -contains 'release1339' -or $Suite -contains 'reported1339' -or $Suite -contains 'settlement1339'){$settings.modOrder.value=@()}else{$settings.modOrder.value=@($settings.modOrder.value | Where-Object {$_ -ne 'shop_together'})}
+                if($Suite -contains 'issue1328' -or $Suite -contains 'release1351' -or $Suite -contains 'release1349' -or $Suite -contains 'hostdrag1345' -or $Suite -contains 'outing1344' -or $Suite -contains 'reported1344' -or $Suite -contains 'perf1340' -or $Suite -contains 'release1339' -or $Suite -contains 'reported1339' -or $Suite -contains 'settlement1339'){$settings.modOrder.value=@()}else{$settings.modOrder.value=@($settings.modOrder.value | Where-Object {$_ -ne 'shop_together'})}
                 [IO.File]::WriteAllText($profileSave,($settings | ConvertTo-Json -Depth 100),[Text.UTF8Encoding]::new($false))
             }
         }

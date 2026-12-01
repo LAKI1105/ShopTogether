@@ -1,3 +1,21 @@
+## 1.3.52 — Steam channel cleanup and accurate error history
+
+- A stale Steam channel owner can no longer close a replacement connection to the same peer. Reconnecting disposes the previous owner first; leaving the Steam route clears its accepted host.
+- Close only ShopTogether's Steam channel, preserving other mods' channels with that peer.
+- Persist each error's event-time version, build, game version, role and UTC time. Previously stored entries without this information are explicitly marked historical/unknown rather than labelled as new-version failures.
+- Include missing/extra mods and both versions in mismatch errors. Retain failed-join and host-side peer-disconnect reasons in the existing local report.
+
+### 繁體中文
+
+- 修正舊 Steam 連線物件清理時可能誤關新連線；重建連線會先清掉舊物件，放棄 Steam 路徑後會清除舊的接受對象。
+- 斷線只關閉本模組的 Steam 通道，避免一併關掉其他模組使用的通道。
+- 錯誤紀錄保留發生時的版本、編譯識別碼、遊戲版本、主客端角色與時間。沒有這些資料的舊紀錄會標示來源版本不明，不再套用目前版本。
+- 模組不一致的錯誤附上缺少、多開的模組和雙方版本；加入失敗及房主收到的朋友斷線原因，也會留在原有的本機回報內。
+
+### Verification / 核對範圍
+
+One expanded `issue1328` run passed on both isolated game processes, including a real TLS host/guest join and process restart. Controlled Steam API checks verified stale/replacement ownership, channel-specific cleanup, cleared acceptance, buffered receive progress and genuine error-4 propagation. Native refusal handling preserved mismatch details at EOF. Real mouse clicks on the isolated desktop verified report copy/clear after restart; redaction, deduplication and size limits passed. The production scanner passed, and live preferences, saves and the subscribed DLL were unchanged by testing. The reported external-network disconnect and old Smart Inventory Arrange 3.17.63 exception were not reproduced; this release does not claim all such incidents are fixed.
+
 ## 1.3.51 — Smart Arrange shortcuts, feedback and storage pages
 
 - Forward the guest's native Smart Arrange undo shortcut to the host. It refers to that player's retained undo group, so a later arrangement by somebody else cannot be undone accidentally.

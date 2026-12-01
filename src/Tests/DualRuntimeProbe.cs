@@ -25,7 +25,7 @@ namespace ShopTogether {
             var data=new byte[packet.Length-5];Buffer.BlockCopy(packet,5,data,0,data.Length);return data;
         }
         internal void ProbeShowDifferentGame(byte[] data){
-            var peer=new Peer{authenticated=true,matched=true};bool refused=false;try{Receive(peer,false,31,data);}catch(Exception e){refused=e.Message=="~SMC067~";}
+            var peer=new Peer{authenticated=true,matched=true};bool refused=false;try{Receive(peer,false,31,data);}catch(Exception e){refused=e.Message.Contains("~SMC067~")&&e.Message.Contains(ModRequirements.GameId)&&e.Message.Contains("host="+Application.version)&&e.Message.Contains("friend="+Application.version+"-different");}
             if(!refused||modReport==null)throw new InvalidOperationException("Guest did not receive game version refusal");
             ShowModReport();var window=CustomUIManager.Instance.GetWindow(WindowId);bool shown=false;
             if(window!=null&&window.ContentRoot!=null)foreach(var label in window.ContentRoot.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))if(label.text!=null&&label.text.Contains(Loc.Text("~SMC270~")))shown=true;

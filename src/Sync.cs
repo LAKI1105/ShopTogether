@@ -144,10 +144,11 @@ namespace ShopTogether {
         }
 
         internal static string Summary(ModReport r) {
+            if (r == null) return "details unavailable";
             var parts = new List<string>();
-            foreach (var e in r.missing) parts.Add("缺少 " + e.id);
-            foreach (var e in r.update) parts.Add("版本不同 " + e.id);
-            foreach (var e in r.extra) parts.Add("多開 " + e.id);
+            foreach (var e in r.missing) parts.Add("缺少 " + e.id + "=" + e.version);
+            foreach (var e in r.update) { var versions = (e.version ?? "").Split('|'); parts.Add("版本不同 " + e.id + " (host=" + versions[0] + ", friend=" + (versions.Length > 1 ? versions[1] : "?") + ")"); }
+            foreach (var e in r.extra) parts.Add("多開 " + e.id + "=" + e.version);
             return string.Join("、", parts.ToArray());
         }
     }
