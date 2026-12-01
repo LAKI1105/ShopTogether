@@ -19,7 +19,7 @@ namespace ShopTogether {
         internal byte[] ProbeRejectDifferentGame(){
             var entries=ModRequirements.Local();bool found=false;foreach(var entry in entries)if(entry.id==ModRequirements.GameId){entry.version=entry.version+"-different";found=true;}
             if(!found)throw new InvalidOperationException("The game version was not sent with the mod list");
-            var peer=new Peer{authenticated=true,matched=true,id=99};Receive(peer,true,30,Encode(new ModList{mods=ModParity.Local(),entries=entries,name="version-test"}));
+            var peer=new Peer{authenticated=true,matched=true,id=99};Receive(peer,true,30,Encode(new ModList{entries=entries,name="version-test"}));
             if(!peer.closing||peer.modsOk||peer.outgoing.Count!=1)throw new InvalidOperationException("Host did not reject different game version");
             var packet=peer.outgoing.Dequeue();if(packet.Length<=5||packet[4]!=31)throw new InvalidOperationException("Host did not send version mismatch report");
             var data=new byte[packet.Length-5];Buffer.BlockCopy(packet,5,data,0,data.Length);return data;
@@ -95,6 +95,18 @@ namespace ShopTogether {
         static bool Received(string message){Poll();int count=controlMessages.Count;for(int i=0;i<count;i++){string next=controlMessages.Dequeue();if(next==message)return true;controlMessages.Enqueue(next);}return false;}
         static void Signal(string message){byte[] bytes=Encoding.ASCII.GetBytes(message);if(bytes.Length>1024)throw new InvalidOperationException("Test control message exceeds receiver limit: "+bytes.Length);control.Send(bytes,bytes.Length,other);}
         static IEnumerator Wait(Func<bool> predicate,string label,float duration=40){float deadline=Time.realtimeSinceStartup+duration;bool done=false;while(!(done=predicate())&&Time.realtimeSinceStartup<deadline)yield return null;Require(done,label);}
+        static void LargeJoinList(ref ModEntry[] __result) {
+            var entries = new List<ModEntry>(__result);
+            for (int i = 0; i < 147; ++i)
+                entries.Add(new ModEntry { id="example.shop.machine."+i, version="1.3.2", name="測試商店設備模組 "+i, workshop="3830000000" });
+            __result = entries.ToArray();
+            int bytes = Encoding.UTF8.GetByteCount(WireJson.ToJson(new ModList {entries=__result,name="test"}));
+            Require(bytes>16384 && bytes<=65536, "valid join manifest crosses the old limit: "+bytes+" bytes");
+        }
+        static void InstallLargeJoinFixture() {
+            if (Argument("--smc-suite")=="issue1328")
+                new Harmony("shop-together.large-join-probe").Patch(AccessTools.Method(typeof(ModRequirements),"Local"),postfix:new HarmonyMethod(typeof(RuntimeProbe),"LargeJoinList"));
+        }
         static void InstallInput(){
             var h=new Harmony("local.lan_shared_shop.test-input");
             h.Patch(AccessTools.PropertyGetter(typeof(Input),"mousePosition"),new HarmonyMethod(typeof(RuntimeProbe).GetMethod("MousePosition",BindingFlags.Static|BindingFlags.NonPublic)));
@@ -210,7 +222,7 @@ namespace ShopTogether {
             wait=Wait(()=>!StoreUIManager.Instance.blackscreen.gameObject.activeInHierarchy,"initial shop transition finished",30);while(wait.MoveNext())yield return wait.Current;ShowStorage();yield return null;pointer=Point(a);yield return null;yield return null;Context(a);Require(MenuOpen,"native context preflight");ItemContextHandler.current.UpdateReset();int ticks=0;a.onOneSecondItemFunc=(x,y,z)=>{ticks++;x.unitValue=UnityEngine.Random.Range(100000,200000);};
             if(Argument("--smc-suite")=="stress1327"){var stress=StressPrepare1327();while(stress.MoveNext())yield return stress.Current;}
             if(Argument("--smc-suite")==null){var feed=ModHelper.SpawnItem("livestock_feed_dispenser");feed.name="SMC_SETTING_FEED";GeneralHelper.SetItemOwned(feed,true);feed.ModifyTag("FEED_DISPENSER_TARGET_PERCENT_INT",t=>t.Enable().SetInt(85));EmporiumEntry.Instance.hiddenElement.UncheckedAccept(feed);Require(feed.parentInventory==EmporiumEntry.Instance.hiddenElement,"feed dispenser fixture placed");}
-            control=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));string code=root.ProbeOpen();root.World.Index();
+            control=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));InstallLargeJoinFixture();string code=root.ProbeOpen();root.World.Index();
             {Invite invite;string inviteError;Require(InviteCode.TryDecode(code,out invite,out inviteError),"invite decodes");
              if(SteamRelay.Available&&SteamRelay.LocalId!=0){Require(invite.SteamId==SteamRelay.LocalId,"invite carries this host's Steam account for friends outside the network");ulong parsed;Require(SteamInvite.TryParse("+shoptogether "+SteamRelay.LocalId,out parsed)&&parsed==SteamRelay.LocalId&&!SteamInvite.TryParse("+connect 1.2.3.4:7777",out parsed)&&!SteamInvite.TryParse("+shoptogether 1",out parsed),"Steam friends-list join string: only a person's Steam account is accepted");bool self=false;try{SteamRelay.Connect(SteamRelay.LocalId);}catch(InvalidOperationException){self=true;}Require(self,"Steam refuses joining your own account");}
              else Debug.Log("[SMC NOTE] Steam not running in this test; Steam relay checks skipped");}
@@ -243,7 +255,7 @@ namespace ShopTogether {
             var wait=Wait(()=>MainMenuUIController.Instance!=null,"client main menu",90);while(wait.MoveNext())yield return wait.Current;InstallInput();
             Require(!Screen.fullScreen,"client runs in windowed mode");
             if(Argument("--smc-suite")=="recovery")InstallRecoveryProbe(1);
-            control=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));other=new IPEndPoint(IPAddress.Loopback,int.Parse(Argument("--smc-control")));root.ProbeJoin(Argument("--smc-invite"));
+            control=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));other=new IPEndPoint(IPAddress.Loopback,int.Parse(Argument("--smc-control")));InstallLargeJoinFixture();root.ProbeJoin(Argument("--smc-invite"));
             wait=Wait(()=>root.Ready,"client loaded host snapshot through pinned TLS",Argument("--smc-suite")=="stress1327"?300:90);while(wait.MoveNext())yield return wait.Current;
             if(Argument("--smc-suite")=="recovery")Require(recoveryInjected==1&&root.ProbeApplyFailures==0,"initial failed snapshot recovered before the client became ready");
             var a=Find(root,"SMC_HOST_ITEM");var b=Find(root,"SMC_CLIENT_ITEM");Require(a!=null&&b!=null,"client has the host test items");int ticks=0;Action<GameItem,GameInventory,SlotMarker> randomCallback=(x,y,z)=>{ticks++;x.unitValue=UnityEngine.Random.Range(1,100);};a.onOneSecondItemFunc=randomCallback;ShowStorage();Signal("JOINED");if(Argument("--smc-suite")!=null){var suite=RunExtended(root,false);while(suite.MoveNext())yield return suite.Current;wait=Wait(()=>Received("COMPLETE"),"extended host acknowledgement");while(wait.MoveNext())yield return wait.Current;Debug.Log("[SMC COMPLETE] client extended "+Argument("--smc-suite"));yield break;}

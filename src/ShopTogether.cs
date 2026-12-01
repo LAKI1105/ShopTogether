@@ -21,7 +21,7 @@ namespace ShopTogether {
         public void OnDisable(){ModRuntimeAuthority.Shutdown();if(instance!=null)UnityEngine.Object.Destroy(instance);}
     }
     public sealed partial class Connection : MonoBehaviour {
-        internal const string BuildVersion="1.3.52";
+        internal const string BuildVersion="1.3.53";
         internal const string WireVersion=BuildVersion+"-"+BuildIdentity.Code;
         const string LauncherId="shop_together.launcher",WindowId="shop_together.connection";
         // Up to 8 players: the host and 7 friends.
@@ -302,7 +302,7 @@ namespace ShopTogether {
                     bool friendJoin=given==SteamInvite.FriendToken&&steamPeer!=null&&SteamInvite.IsFriend(steamPeer.Remote);
                     if(given!=secret&&!friendJoin){peer.Send(15,new byte[0]);peer.closing=true;return;}if(friendJoin)Debug.Log("[ShopTogether] Steam friend joined from the friends list");peer.authenticated=true;peer.Send(2,BitConverter.GetBytes(peer.id));Debug.Log("[ShopTogether] authenticated data client build="+BuildVersion);return;}
                 if(!host&&type==15)throw new Exception(secret==SteamInvite.FriendToken?"~SMC086~":"~SMC088~");
-                if(!host&&type==2){peer.authenticated=true;joinCandidates.Clear();PlayerId=BitConverter.ToInt32(data,0);peer.Send(30,Encode(new ModList{mods=ModParity.Local(),entries=ModRequirements.Local(),name=MyName}));return;}
+                if(!host&&type==2){peer.authenticated=true;joinCandidates.Clear();PlayerId=BitConverter.ToInt32(data,0);peer.Send(30,Encode(new ModList{entries=ModRequirements.Local(),name=MyName}));return;}
                 throw new Exception("~SMC073~");
             }
             if(host&&type==30){if(peer.modsOk)throw new Exception("~SMC115~");var list=WireJson.FromJson<ModList>(Encoding.UTF8.GetString(data));var report=ModRequirements.Diff(ModRequirements.Local(),list==null?null:list.entries);peer.name=PlayerNames.Clean(list==null?null:list.name);if(peer.name.Length==0)peer.name="~SMC102~"+peer.id;if(report!=null){string summary=ModRequirements.Summary(report);Debug.Log("[ShopTogether] refused peer: mod mismatch: "+summary);hostNotice="~SMC091~"+(summary.Length>300?summary.Substring(0,300)+"…":summary);if(hostReadyVisible)ShowHostReady();byte[] bytes=Encode(report);if(bytes.Length>32768)bytes=Encode(new ModReport{missing=new ModEntry[0],update=new ModEntry[0],extra=new ModEntry[0]});peer.Send(31,bytes);peer.closing=true;return;}peer.modsOk=true;PlayerNames.Changed=true;Debug.Log("[ShopTogether] "+peer.name+" joined");return;}

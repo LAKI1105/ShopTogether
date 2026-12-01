@@ -8,7 +8,9 @@ namespace ShopTogether {
     /// Pure logic, no Steam or Unity, so it is covered by the standalone tests.
     /// </summary>
     internal sealed class MessageStream {
-        internal const int Piece = 256 * 1024;
+        // Steam exposes a reliable message to the receiver only after its last byte arrives.
+        // At 32 kbit/s a 256 KiB message takes over 65 s, longer than the 60 s receive deadline.
+        internal const int Piece = 32 * 1024;
         internal const long MaxQueued = 64L * 1024 * 1024;
         readonly Func<byte[], int, bool> send;
         readonly Queue<byte[]> inbound = new Queue<byte[]>();

@@ -90,7 +90,7 @@ namespace ShopTogether {
         }
     }
 
-    [Serializable] internal sealed class ModList { public string[] mods; public ModEntry[] entries; public string name; }
+    [Serializable] internal sealed class ModList { public ModEntry[] entries; public string name; }
     [Serializable] internal sealed class ModEntry { public string id, version, name, workshop; }
     /// <summary>What a friend must change to match the host: install/enable, update, or turn off.</summary>
     [Serializable] internal sealed class ModReport { public ModEntry[] missing, update, extra; }

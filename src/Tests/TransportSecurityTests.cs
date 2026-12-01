@@ -9,14 +9,15 @@ class SecurityProbe {
     static void Until(Func<bool> test) { var timer=Stopwatch.StartNew(); while(!test()){if(timer.ElapsedMilliseconds>10000)throw new Exception("timeout");Thread.Sleep(2);} }
     // Steam carries packets, not a byte stream: game packets larger than one Steam packet are split and joined back.
     static void SteamStream() {
-        MessageStream a=null,b=null;int pieces=0;
-        a=new MessageStream((data,length)=>{pieces++;var copy=new byte[length];Buffer.BlockCopy(data,0,copy,0,length);b.Arrive(copy);return true;});
+        MessageStream a=null,b=null;int pieces=0, largest=0;
+        a=new MessageStream((data,length)=>{pieces++;largest=Math.Max(largest,length);var copy=new byte[length];Buffer.BlockCopy(data,0,copy,0,length);b.Arrive(copy);return true;});
         b=new MessageStream((data,length)=>true);
         var packet=new byte[600*1024+17];for(int i=0;i<packet.Length;i++)packet[i]=(byte)(i*31+7);
         a.Send(packet);a.Send(new byte[]{9,8,7});
         var got=new System.Collections.Generic.List<byte>();var buffer=new byte[32768];int n;while((n=b.Receive(buffer))>0)for(int i=0;i<n;i++)got.Add(buffer[i]);
         bool same=got.Count==packet.Length+3&&got[packet.Length]==9&&got[packet.Length+2]==7;if(same)for(int i=0;i<packet.Length;i+=997)if(got[i]!=packet[i]){same=false;break;}
         Require(same&&pieces>=3&&n==-1,"Steam relay: large game packets split into Steam packets and rejoined in order");
+        Require(largest/4000.0 < 60.0,"Steam reliable messages complete before the receive deadline at 32 kbit/s");
         b.Failed=true;Require(b.Receive(buffer)==0,"Steam relay: a failed Steam session ends the connection");
         bool refused=false;try{a.Close();a.Send(new byte[1]);}catch(InvalidOperationException){refused=true;}Require(refused,"Steam relay: nothing is sent after closing");
         var c=new MessageStream((data,length)=>true);for(int i=0;i<300&&!c.Failed;i++)c.Arrive(new byte[256*1024]);Require(c.Failed,"Steam relay: unread data is bounded");

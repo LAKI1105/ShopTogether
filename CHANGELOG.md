@@ -1,3 +1,13 @@
+## 1.3.53
+
+繁體中文
+• 修正朋友啟用大量模組時，房主可能在比對模組之前就中斷連線。加入時只傳一次模組清單。
+• 店鋪同步經 Steam 傳送時改用較小的分塊，讓低速連線可以更早收到資料，降低仍在傳送卻被判定逾時的機會。
+
+English
+• Fix valid large mod lists being rejected during join, and remove duplicate mod identifiers from the handshake.
+• Send large shop updates in smaller Steam messages so slow connections can deliver data before the receive timeout.
+
 ## 1.3.52 — Steam channel cleanup and accurate error history
 
 - A stale Steam channel owner can no longer close a replacement connection to the same peer. Reconnecting disposes the previous owner first; leaving the Steam route clears its accepted host.
