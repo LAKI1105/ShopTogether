@@ -4,23 +4,19 @@ A community co-op mod for **Probably Stolen**. Up to eight players, including th
 
 [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3837477869)
 
-版本：**1.3.53**，適用遊戲 **1.0.0 系列**。所有玩家須更新至相同版本並重新啟動遊戲。店鋪存檔由房主持有；朋友送出操作請求，房主依當下條件執行，再同步結果與拒絕原因。
+版本：**1.3.54**，適用遊戲 **1.0.1 系列**。所有玩家須更新至相同版本並重新啟動遊戲。店鋪存檔由房主持有；朋友送出操作請求，房主依當下條件執行，再同步結果與拒絕原因。
 
 顧客進出店的移動與對話內容跟隨房主同步。外出與回店採全員同行；雙手槽位、背包與地面物品共用，各自的游標和選單仍可獨立操作。化學品、水質、液體比例與基因由房主遊戲運算並同步數值。安裝包只有 DLL、manifest 與封面；原始碼在本儲存庫。
 
-本次修正摘要請見 [1.3.53 更新紀錄](CHANGELOG.md)。
+本次修正摘要請見 [1.3.54 更新紀錄](CHANGELOG.md)。
 
-Version **1.3.53**, for the **1.0.0 game series**. Everyone must use the same build and restart. The host owns gameplay and the save; guests send requests and receive authoritative results or refusal reasons. Customer movement and dialogue follow the host. Travel, hand slots, the backpack and ground items are shared, while cursors and menus remain individual. Runtime packages contain only the DLL, manifest and preview. See the [changelog](CHANGELOG.md) for release notes.
+Version **1.3.54**, for the **1.0.1 game series**. Everyone must use the same build and restart. The host owns gameplay and the save; guests send requests and receive authoritative results or refusal reasons. Customer movement and dialogue follow the host. Travel, hand slots, the backpack and ground items are shared, while cursors and menus remain individual. Runtime packages contain only the DLL, manifest and preview. See the [changelog](CHANGELOG.md) for release notes.
 
-## 1.3.53
+## 1.3.54
 
-繁體中文
-• 修正朋友啟用大量模組時，房主可能在比對模組之前就中斷連線。加入時只傳一次模組清單。
-• 店鋪同步經 Steam 傳送時改用較小的分塊，讓低速連線可以更早收到資料，降低仍在傳送卻被判定逾時的機會。
+適用遊戲 1.0.1 系列。修正模組差異太多時清單顯示空白、加入未完成卻長期佔用名額，以及店鋪尚未載入就能提交物品操作的問題。
 
-English
-• Fix valid large mod lists being rejected during join, and remove duplicate mod identifiers from the handshake.
-• Send large shop updates in smaller Steam messages so slow connections can deliver data before the receive timeout.
+Updated for game 1.0.1. Large mod mismatches retain useful details. Incomplete joins release their slots after a timeout. Item requests wait for the guest scene to be ready before they can be accepted.
 
 ## 12 月 10 日相容性 / December 10 compatibility
 

@@ -132,7 +132,7 @@ namespace ShopTogether {
 
         static ModEntry[] Sanitize(ModEntry[] list) {
             var result = new List<ModEntry>();
-            if (list != null) foreach (var e in list) { if (e == null || string.IsNullOrEmpty(e.id) || result.Count >= MaxEach) continue; result.Add(new ModEntry { id = Clip(e.id, 80), version = Clip(e.version, 60), name = Clip(string.IsNullOrEmpty(e.name) ? e.id : e.name, 60), workshop = Workshop(e) == 0 ? "" : e.workshop }); }
+            if (list != null) foreach (var e in list) { if (e == null || string.IsNullOrEmpty(e.id) || result.Count >= MaxEach) continue; result.Add(new ModEntry { id = Clip(e.id, 80), version = Clip(e.version, 60), name = Clip(string.IsNullOrEmpty(e.name) ? e.id : e.name, 60), workshop = Workshop(e) == 0 ? "" : Workshop(e).ToString(System.Globalization.CultureInfo.InvariantCulture) }); }
             return result.ToArray();
         }
         static string Clip(string s, int n) { s = (s ?? "").Replace("\n", " ").Replace("<", "‹").Replace(">", "›"); return s.Length > n ? s.Substring(0, n) : s; }

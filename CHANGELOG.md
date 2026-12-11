@@ -1,3 +1,9 @@
+## 1.3.54
+
+適用遊戲 1.0.1 系列。修正模組差異太多時清單顯示空白、加入未完成卻長期佔用名額，以及店鋪尚未載入就能提交物品操作的問題。
+
+Updated for game 1.0.1. Large mod mismatches retain useful details. Incomplete joins release their slots after a timeout. Item requests wait for the guest scene to be ready before they can be accepted.
+
 ## 1.3.53
 
 繁體中文

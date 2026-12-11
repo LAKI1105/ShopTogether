@@ -21,7 +21,7 @@ namespace ShopTogether {
         public void OnDisable(){ModRuntimeAuthority.Shutdown();if(instance!=null)UnityEngine.Object.Destroy(instance);}
     }
     public sealed partial class Connection : MonoBehaviour {
-        internal const string BuildVersion="1.3.53";
+        internal const string BuildVersion="1.3.54";
         internal const string WireVersion=BuildVersion+"-"+BuildIdentity.Code;
         const string LauncherId="shop_together.launcher",WindowId="shop_together.connection";
         // Up to 8 players: the host and 7 friends.
@@ -161,7 +161,7 @@ namespace ShopTogether {
                             catch(Exception error){peer.Dispose();Debug.LogWarning("[ShopTogether] direct peer setup failed: "+error.GetType().Name+" "+error.Message);}
                         }
                     }
-                    foreach(var peer in peers.ToArray())try{Pump(peer,true);}catch(Exception e){Diagnostics.Report("peer disconnected",e);Leases.Disconnect(peer.id);peer.Dispose();peers.Remove(peer);PlayerNames.Changed=true;Debug.Log("[ShopTogether] peer disconnected ("+PlayerNames.Of(peer.id)+"): "+e.GetType().Name+" "+e.Message);}
+                    foreach(var peer in peers.ToArray())try{Pump(peer,true);}catch(Exception e){if(!peer.closing)Diagnostics.Report("peer disconnected",e);Leases.Disconnect(peer.id);peer.Dispose();peers.Remove(peer);PlayerNames.Changed=true;Debug.Log("[ShopTogether] peer disconnected ("+PlayerNames.Of(peer.id)+"): "+e.GetType().Name+" "+e.Message);}
                     Ready=EmporiumEntry.Instance!=null&&MainMenuUIController.Instance==null;
                     if(Ready){Diagnostics.Soft("old void bags",()=>OutingKits.RemoveOldVoidBags(this));Diagnostics.Soft("phone tick",()=>PhoneShare.HostTick(this));Diagnostics.Soft("shotgun tick",()=>ShotgunView.HostTick(this));}Diagnostics.Soft("phase",BroadcastPhase);Diagnostics.Soft("cursors",()=>Cursors.Tick(this));Diagnostics.Soft("names",BroadcastNames);
                     if(Ready&&Time.realtimeSinceStartup>=nextRenew){nextRenew=Time.realtimeSinceStartup+5;Leases.Renew(0,Time.realtimeSinceStartup);}
@@ -265,8 +265,20 @@ namespace ShopTogether {
             foreach(var p in peers.ToArray())if(p.authenticated&&p.modsOk){try{p.Send(34,bytes);}catch(Exception dropped){Leases.Disconnect(p.id);p.Dispose();peers.Remove(p);PlayerNames.Changed=true;Debug.Log("[ShopTogether] peer dropped while sending ("+PlayerNames.Of(p.id)+"): "+dropped.GetType().Name+" "+dropped.Message);}}
         }
         static byte[] Encode<T>(T data){byte[] bytes=Encoding.UTF8.GetBytes(WireJson.ToJson(data));if(bytes.Length>LargeTransfer.MaxPayload)throw new InvalidOperationException("~SMC075~");return bytes;}
+        // Retain examples from each category even for long multilingual mod names.
+        static byte[] EncodeMismatch(ModReport report) {
+            var bounded = ModRequirements.Clean(report);
+            byte[] data = Encode(bounded);
+            while (data.Length > 32768) {
+                if (bounded.missing.Length > 1) Array.Resize(ref bounded.missing, bounded.missing.Length - 1);
+                if (bounded.update.Length > 1) Array.Resize(ref bounded.update, bounded.update.Length - 1);
+                if (bounded.extra.Length > 1) Array.Resize(ref bounded.extra, bounded.extra.Length - 1);
+                data = Encode(bounded);
+            }
+            return data;
+        }
         void Pump(Peer peer,bool host){
-            if(!peer.authenticated&&Time.realtimeSinceStartup>peer.deadline)throw new Exception("~SMC140~");if(peer.channel==null||!peer.channel.Ready)return;
+            if(!peer.closing && (!peer.authenticated || (host && !peer.modsOk && peer.deadline>0)) && Time.realtimeSinceStartup>peer.deadline)throw new Exception("~SMC140~");if(peer.channel==null||!peer.channel.Ready)return;
             if(!host&&!peer.versionSent){peer.versionSent=true;peer.Send(16,Encoding.UTF8.GetBytes(WireVersion));}
             if(!peer.readClosed)peer.Write();if(peer.closing){if(peer.outgoing.Count==0&&!peer.channel.Writing){
                 // Steam closes a session at once and may drop what was just sent (e.g. the list of mods to install): wait a moment first.
@@ -300,12 +312,12 @@ namespace ShopTogether {
                 if(host&&type==1){string given=Encoding.UTF8.GetString(data);var steamPeer=peer.channel as SteamRelay.SteamChannel;
                     // Steam friends who joined from the friends list: no password, but only accounts on the host's own friends list.
                     bool friendJoin=given==SteamInvite.FriendToken&&steamPeer!=null&&SteamInvite.IsFriend(steamPeer.Remote);
-                    if(given!=secret&&!friendJoin){peer.Send(15,new byte[0]);peer.closing=true;return;}if(friendJoin)Debug.Log("[ShopTogether] Steam friend joined from the friends list");peer.authenticated=true;peer.Send(2,BitConverter.GetBytes(peer.id));Debug.Log("[ShopTogether] authenticated data client build="+BuildVersion);return;}
+                    if(given!=secret&&!friendJoin){peer.Send(15,new byte[0]);peer.closing=true;return;}if(friendJoin)Debug.Log("[ShopTogether] Steam friend joined from the friends list");peer.authenticated=true;peer.deadline=Time.realtimeSinceStartup+90;peer.Send(2,BitConverter.GetBytes(peer.id));Debug.Log("[ShopTogether] authenticated data client build="+BuildVersion);return;}
                 if(!host&&type==15)throw new Exception(secret==SteamInvite.FriendToken?"~SMC086~":"~SMC088~");
                 if(!host&&type==2){peer.authenticated=true;joinCandidates.Clear();PlayerId=BitConverter.ToInt32(data,0);peer.Send(30,Encode(new ModList{entries=ModRequirements.Local(),name=MyName}));return;}
                 throw new Exception("~SMC073~");
             }
-            if(host&&type==30){if(peer.modsOk)throw new Exception("~SMC115~");var list=WireJson.FromJson<ModList>(Encoding.UTF8.GetString(data));var report=ModRequirements.Diff(ModRequirements.Local(),list==null?null:list.entries);peer.name=PlayerNames.Clean(list==null?null:list.name);if(peer.name.Length==0)peer.name="~SMC102~"+peer.id;if(report!=null){string summary=ModRequirements.Summary(report);Debug.Log("[ShopTogether] refused peer: mod mismatch: "+summary);hostNotice="~SMC091~"+(summary.Length>300?summary.Substring(0,300)+"…":summary);if(hostReadyVisible)ShowHostReady();byte[] bytes=Encode(report);if(bytes.Length>32768)bytes=Encode(new ModReport{missing=new ModEntry[0],update=new ModEntry[0],extra=new ModEntry[0]});peer.Send(31,bytes);peer.closing=true;return;}peer.modsOk=true;PlayerNames.Changed=true;Debug.Log("[ShopTogether] "+peer.name+" joined");return;}
+            if(host&&type==30){if(peer.modsOk)throw new Exception("~SMC115~");var list=WireJson.FromJson<ModList>(Encoding.UTF8.GetString(data));var report=ModRequirements.Diff(ModRequirements.Local(),list==null?null:list.entries);peer.name=PlayerNames.Clean(list==null?null:list.name);if(peer.name.Length==0)peer.name="~SMC102~"+peer.id;if(report!=null){string summary=ModRequirements.Summary(report);Debug.Log("[ShopTogether] refused peer: mod mismatch: "+summary);hostNotice="~SMC091~"+(summary.Length>300?summary.Substring(0,300)+"…":summary);if(hostReadyVisible)ShowHostReady();peer.Send(31,EncodeMismatch(report));peer.closing=true;return;}peer.modsOk=true;PlayerNames.Changed=true;Debug.Log("[ShopTogether] "+peer.name+" joined");return;}
             if(!host&&type==31){modReport=ModRequirements.Clean(WireJson.FromJson<ModReport>(Encoding.UTF8.GetString(data)));throw new Exception("~SMC067~ ["+ModRequirements.Summary(modReport)+"]");}
             if(!host&&type==26){byte inner;var whole=incoming.Add(data,out inner);if(whole!=null)Receive(peer,false,inner,whole);return;}
             if(!host&&type==32){var digest=WireJson.FromJson<Digest>(Encoding.UTF8.GetString(data));Diagnostics.Soft("digest",()=>Drift.Offer(digest));return;}
@@ -322,7 +334,7 @@ namespace ShopTogether {
             if(!host&&type==42){Diagnostics.Soft("achievement",()=>Achievements.FromHost(data));return;}
             if(!host&&type==PanelRelay.Message){Diagnostics.Soft("panel",()=>PanelRelay.FromHost(data));return;}
             if(!host&&type==37){Diagnostics.Soft("notice",()=>RemoteActions.Notice(Encoding.UTF8.GetString(data)));return;}
-            if(host&&type==21){var request=WireJson.FromJson<Request>(Encoding.UTF8.GetString(data));if(request==null||request.sequence<=peer.lastSequence)throw new Exception("~SMC169~");peer.lastSequence=request.sequence;Process(peer.id,request,reply=>peer.Send(22,Encode(reply)));return;}
+            if(host&&type==21){if(!peer.sceneReady){peer.Send(37,Encoding.UTF8.GetBytes("~SMC082~"));return;}var request=WireJson.FromJson<Request>(Encoding.UTF8.GetString(data));if(request==null||request.sequence<=peer.lastSequence)throw new Exception("~SMC169~");peer.lastSequence=request.sequence;Process(peer.id,request,reply=>peer.Send(22,Encode(reply)));return;}
             if(!host&&type==20){var delta=WireJson.FromJson<WorldDelta>(Encoding.UTF8.GetString(data));if(delta==null||pendingWorld.Count>=512)throw new Exception("~SMC104~");pendingWorld.Enqueue(delta);return;}
             if(!host&&type==22){var reply=WireJson.FromJson<LeaseReply>(Encoding.UTF8.GetString(data));if(reply==null)throw new Exception("~SMC168~");Diagnostics.Soft("reply",()=>OnLocalReply(reply));return;}
             throw new Exception("~SMC047~");
@@ -388,14 +400,16 @@ namespace ShopTogether {
         internal void Release(int[] ids){foreach(int id in ids)deferredRelease.Add(id);FlushReleases();}
         internal void ReleaseAll(){waiting.Clear();var ids=new HashSet<int>(LocalLeases.Keys);ids.UnionWith(requested);Release(new List<int>(ids).ToArray());NativeActions.CancelLocal();}
         internal void Process(int owner,Request request,Action<LeaseReply> reply){
-            if(!IsHost)return;if(!Ready){reply(new LeaseReply{sequence=request.sequence,items=request.items,reason="~SMC242~"});return;}World.Refresh();double now=Time.realtimeSinceStartup;
+            if(!IsHost)return;
+            if(request.items!=null && request.items.Length>128){reply(new LeaseReply{sequence=request.sequence,items=new int[0],reason="~SMC246~"});return;}
+            if(!Ready){reply(new LeaseReply{sequence=request.sequence,items=request.items,reason="~SMC242~"});return;}World.Refresh();double now=Time.realtimeSinceStartup;
 #if LAN_PROBE
             if(request.kind==RequestKind.Move||request.kind==RequestKind.AutoPlace){var move=request.moves!=null&&request.moves.Length>0?request.moves[0]:null;long v=0;if(move!=null)World.Versions.TryGetValue(move.item,out v);Debug.Log("[SMC REQUEST] kind="+request.kind+" owner="+owner+" currentVersion="+v+" owns="+(move!=null&&Leases.Owns(owner,move.item,move.lease,now))+" move="+WireJson.ToJson(move));}
 #endif
             if(request.kind==RequestKind.Renew){Leases.Renew(owner,now);return;}
             if(request.items==null)throw new Exception("~SMC170~");
             // A bounded refusal must not echo an oversized list or turn a release into a disconnect.
-            if(request.items.Length>128){reply(new LeaseReply{sequence=request.sequence,items=new int[0],reason="~SMC246~"});return;}
+
             if(request.kind==RequestKind.Release){Leases.Release(owner,request.items);return;}
             foreach(int id in request.items)if(!World.Items.ContainsKey(id)){reply(new LeaseReply{sequence=request.sequence,items=request.items,reason="~SMC095~"});return;}
 
